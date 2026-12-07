@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Delhi Web GIS</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --ink:#1d1d1d; --muted:#666; --line:#e3e3e3; --navy:#2b3a4a; --blue:#257de0; --orange:#f47230; --green:#2ca02c; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; font-family:"Segoe UI", Arial, sans-serif; color:var(--ink); }
+  #app { display:flex; height:100%; }
+  #panel { width:390px; display:flex; flex-direction:column; background:#fafafa; border-right:1px solid #ddd; z-index:2; }
+  header { padding:16px 20px 12px; background:var(--navy); color:#fff; }
+  header h1 { font-size:17px; margin:0 0 4px; line-height:1.3; }
+  header p { font-size:12px; margin:0; opacity:.85; }
+  #tabs { display:flex; background:#fff; border-bottom:1px solid #ddd; }
+  #tabs button { flex:1; padding:11px 4px; border:none; background:none; font:inherit; font-size:13px; font-weight:600;
+                 color:var(--muted); cursor:pointer; border-bottom:3px solid transparent; }
+  #tabs button.active { color:var(--navy); border-bottom-color:var(--orange); }
+  #content { padding:16px 20px 20px; overflow-y:auto; flex:1; }
+  section h2 { font-size:15px; margin:0 0 6px; }
+  h3 { font-size:11.5px; margin:18px 0 8px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); }
+  p { font-size:13px; line-height:1.5; margin:0 0 8px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { border:1px solid #cfd6de; background:#fff; border-radius:16px; padding:5px 11px; font-size:12.5px; cursor:pointer; color:var(--ink); }
+  .chip:hover { border-color:var(--navy); }
+  .chip.on { background:var(--navy); color:#fff; border-color:var(--navy); }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin-top:12px; }
+  .card h4 { margin:0 0 8px; font-size:14px; }
+  .kv { width:100%; border-collapse:collapse; font-size:12.5px; }
+  .kv td { padding:5px 2px; border-bottom:1px solid #eee; }
+  .kv td:last-child { text-align:right; font-weight:600; }
+  .bars { margin-top:8px; }
+  .bar-row { display:flex; align-items:center; font-size:12px; margin:5px 0; }
+  .bar-row span.lbl { width:92px; color:var(--muted); }
+  .bar-track { flex:1; height:12px; background:#f0f0f0; border-radius:3px; overflow:hidden; margin:0 8px; }
+  .bar-fill { height:100%; border-radius:0 3px 3px 0; }
+  .bar-row span.val { width:64px; text-align:right; font-weight:600; }
+  .layer { display:flex; align-items:center; font-size:13px; margin:7px 0; gap:8px; }
+  .layer input[type=checkbox] { margin:0; }
+  .layer .sw { width:20px; height:13px; border-radius:2px; flex:none; }
+  .layer .ln { width:20px; height:0; flex:none; }
+  .layer label { flex:1; cursor:pointer; }
+  .layer input[type=range] { width:80px; }
+  .seg { display:inline-flex; border:1px solid #cfd6de; border-radius:6px; overflow:hidden; margin-bottom:6px; }
+  .seg button { border:none; background:#fff; padding:5px 10px; font:inherit; font-size:12px; cursor:pointer; color:var(--muted); }
+  .seg button.on { background:var(--navy); color:#fff; }
+  .big { display:flex; gap:10px; margin:10px 0 4px; }
+  .big div { flex:1; background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .big b { display:block; font-size:20px; }
+  .big span { font-size:11.5px; color:var(--muted); }
+  table.data { width:100%; border-collapse:collapse; font-size:12px; margin-top:6px; }
+  table.data th { background:var(--navy); color:#fff; padding:6px 4px; text-align:right; font-weight:600; }
+  table.data th:first-child, table.data td:first-child { text-align:left; }
+  table.data td { padding:5px 4px; border-bottom:1px solid #eee; text-align:right; cursor:pointer; }
+  table.data tr:hover td { background:#f3f6f9; }
+  table.data tr.total td { font-weight:700; background:#eef2f6; cursor:default; }
+  .note { font-size:11px; color:#777; padding:10px 20px; border-top:1px solid var(--line); }
+  #map { flex:1; position:relative; }
+  #loading { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:1000; background:var(--navy); color:#fff;
+             padding:6px 14px; border-radius:16px; font-size:12.5px; display:none; }
+  .ctl-btn { background:#fff; border:none; width:34px; height:34px; cursor:pointer; font-size:16px; display:block; }
+  .ctl-btn:hover { background:#f4f4f4; }
+  #coords { background:rgba(255,255,255,.85); padding:2px 8px; font-size:11.5px; border-radius:3px; }
+  .leaflet-popup-content { font-size:13px; margin:10px 14px; }
+  .pt { font-weight:700; margin-bottom:4px; font-size:14px; }
+  .pp td { padding:2px 8px 2px 0; } .pp td:last-child { font-weight:600; text-align:right; }
+  .stn-label { background:#fff; border:none; box-shadow:0 1px 3px rgba(0,0,0,.3); font-weight:600; font-size:12px; }
+  @media (max-width:820px) { #app { flex-direction:column-reverse; } #panel { width:100%; height:50%; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <header>
+      <h1>Delhi Web GIS</h1>
+    </header>
+    <nav id="tabs">
+      <button data-q="q2" class="active">Q2 · Buffers</button>
+      <button data-q="q4">Q4 · Buildings</button>
+      <button data-q="q5">Q5 · Low Density</button>
+    </nav>
+    <div id="content">
+      <section id="q2">
+        <h3>Stations</h3>
+        <div class="chips" data-chips></div>
+        <div class="card" data-card hidden></div>
+        <h3>Layers</h3>
+        <div class="layer"><input type="checkbox" id="l-straight" checked><span class="sw" style="border:2px dashed #1f4e9c"></span><label for="l-straight">Straight-line buffer (800 m)</label><input type="range" min="0" max="100" value="100" data-op="straight"></div>
+        <div class="layer"><input type="checkbox" id="l-network" checked><span class="sw" style="background:var(--orange);opacity:.6"></span><label for="l-network">Road-network buffer (800 m)</label><input type="range" min="0" max="100" value="45" data-op="network"></div>
+        <div class="layer"><input type="checkbox" id="l-mcd" checked><span class="sw" style="border:2px solid #222"></span><label for="l-mcd">MCD boundary</label></div>
+      </section>
+
+      <section id="q4" hidden>
+        <div class="big">
+          <div><b>5.08</b><span>km² · straight-line buffers</span></div>
+          <div><b>3.66</b><span>km² · road-network buffers</span></div>
+        </div>
+        <h3>View</h3>
+        <div class="seg" id="view">
+          <button data-v="both" class="on">Both</button>
+          <button data-v="straight">Straight-line</button>
+          <button data-v="network">Road network</button>
+        </div>
+        <h3>Building footprint area (km²)</h3>
+        <div style="height:240px"><canvas id="chart"></canvas></div>
+        <h3>Stations</h3>
+        <div class="chips" data-chips></div>
+        <div class="card" data-card hidden></div>
+        <h3>Layers</h3>
+        <div class="layer"><input type="checkbox" id="l-bfs" checked><span class="sw" style="background:#4a5563"></span><label for="l-bfs">Building footprints</label><input type="range" min="0" max="100" value="85" data-op="bld"></div>
+        <div class="layer"><input type="checkbox" id="l-net4" checked><span class="sw" style="border:2.5px solid #e2620f;background:rgba(244,114,48,.12)"></span><label for="l-net4">Road-network buffer (800 m)</label></div>
+        <div class="layer"><input type="checkbox" id="l-straight4" checked><span class="sw" style="border:2px dashed #1f4e9c"></span><label for="l-straight4">Straight-line buffer (800 m)</label></div>
+      </section>
+
+      <section id="q5" hidden>
+        <div class="big">
+          <div><b>9,328</b><span>m/km² · road density</span></div>
+          <div><b>73,615</b><span>m²/km² · building density</span></div>
+        </div>
+        <h3>Layers</h3>
+        <div class="layer"><input type="checkbox" id="l-ld" checked><span class="sw" style="background:var(--green);opacity:.45;border:1.5px solid #1b6e1b"></span><label for="l-ld">Low Density Area</label><input type="range" min="0" max="100" value="30" data-op="ld"></div>
+        <div class="layer"><input type="checkbox" id="l-ldb" checked><span class="sw" style="background:#e754c0"></span><label for="l-ldb">Building footprints</label><input type="range" min="0" max="100" value="90" data-op="ldb"></div>
+        <div class="layer"><input type="checkbox" id="l-roads" checked><span class="ln" style="border-top:1.5px solid #555"></span><label for="l-roads">Road network</label><input type="range" min="0" max="100" value="90" data-op="roads"></div>
+        <div class="layer"><input type="checkbox" id="l-mcd5" checked><span class="sw" style="border:2px solid #222"></span><label for="l-mcd5">MCD boundary</label></div>
+      </section>
+    </div>
+    <div class="note">Data: Figure Grounds of Indian Cities · DDA Land Use Plan 2047 · © OpenStreetMap</div>
+  </aside>
+  <div id="map"><div id="loading">Loading…</div></div>
+</div>
+
+<script>
+// ---------------- Results (from the analysis) ----------------
+const STATS = {
+  "Mundka":           { bf_s: 1.84, bf_n: 1.26, diff: 0.58 },
+  "Rithala":          { bf_s: 0.75, bf_n: 0.46, diff: 0.28 },
+  "Dwarka Sector 11": { bf_s: 0.34, bf_n: 0.19, diff: 0.15 },
+  "Lok Kalyan Marg":  { bf_s: 0.40, bf_n: 0.30, diff: 0.10 },
+  "Laxmi Nagar":      { bf_s: 1.75, bf_n: 1.45, diff: 0.30 }
+};
+const NAMES = Object.keys(STATS);
+const f2 = v => v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const f0 = v => Math.round(v).toLocaleString("en-IN");
+
+// ---------------- Map & basemaps ----------------
+const map = L.map("map", { preferCanvas: true, zoomControl: false }).setView([28.62, 77.15], 11);
+L.control.zoom({ position: "topleft" }).addTo(map);
+map.createPane("outlines"); map.getPane("outlines").style.zIndex = 450;
+const outlineRenderer = L.svg({ pane: "outlines" });
+map.createPane("top"); map.getPane("top").style.zIndex = 460;
+const topRenderer = L.svg({ pane: "top" });
+map.createPane("bld"); map.getPane("bld").style.zIndex = 420;
+const base = {
+  "Light":     L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 16, attribution: "Basemap &copy; Esri" }),
+  "Streets":   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19, attribution: "Basemap &copy; Esri" }),
+  "Satellite": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19, attribution: "Imagery &copy; Esri" }),
+  "Dark":      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 16, attribution: "Basemap &copy; Esri" })
+};
+base.Light.addTo(map);
+L.control.layers(base, null, { position: "topright", collapsed: false }).addTo(map);
+L.control.scale({ imperial: false, position: "bottomright" }).addTo(map);
+
+// Home + fullscreen buttons
+const Btns = L.Control.extend({ options: { position: "topleft" }, onAdd() {
+  const d = L.DomUtil.create("div", "leaflet-bar");
+  d.innerHTML = '<button class="ctl-btn" title="Reset view" id="b-home">⌂</button><button class="ctl-btn" title="Full screen" id="b-fs">⛶</button>';
+  L.DomEvent.disableClickPropagation(d); return d; } });
+new Btns().addTo(map);
+document.getElementById("b-fs").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+
+// Coordinates readout
+const Coords = L.Control.extend({ options: { position: "bottomleft" }, onAdd() { const d = L.DomUtil.create("div"); d.id = "coords"; d.textContent = "Move the mouse over the map"; return d; } });
+new Coords().addTo(map);
+map.on("mousemove", e => document.getElementById("coords").textContent = `Lat ${e.latlng.lat.toFixed(5)}, Lon ${e.latlng.lng.toFixed(5)}`);
+
+// ---------------- Helpers ----------------
+const loading = n => { const el = document.getElementById("loading"); el.style.display = n ? "block" : "none"; if (n) el.textContent = n; };
+const getJSON = f => new Promise((ok, fail) => {
+  const name = f.replace(/^data\//, "").replace(/\.json$/, "");
+  window.__DATA = window.__DATA || {};
+  if (window.__DATA[name]) return ok(window.__DATA[name]);
+  const sc = document.createElement("script");
+  sc.src = "data/" + name + ".js";
+  sc.onload = () => window.__DATA[name] ? ok(window.__DATA[name]) : fail(new Error("data/" + name + ".js"));
+  sc.onerror = () => fail(new Error("data/" + name + ".js"));
+  document.head.appendChild(sc);
+});
+const table = rows => `<table class="pp">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>`;
+
+// ---------------- Layers ----------------
+const L_ = {};               // all layers by key
+const bufStraight = {}, bufNetwork = {}, stationMarkers = {};
+let selected = null, currentTab = "q2";
+const STRAIGHT = { color: "#1f4e9c", weight: 2.5, dashArray: "7 5", fillColor: "#1f4e9c", fillOpacity: 0.03 };
+const NETWORK  = { color: "#c65f00", weight: 2, fillColor: "#f47230", fillOpacity: 0.45 };
+
+function stationPopup(n) {
+  const s = STATS[n];
+  return `<div class="pt">${n}</div>` + table([["Straight-line", f2(s.bf_s) + " km²"], ["Road network", f2(s.bf_n) + " km²"], ["Difference", f2(s.diff) + " km²"]]);
+}
+
+async function loadCore() {
+  loading("Loading boundaries and buffers…");
+  const [mcd, bs, bn, st] = await Promise.all(["data/mcd_boundary.json", "data/buffer_straight.json", "data/buffer_network.json", "data/stations.json"].map(getJSON));
+  L_.mcd = L.geoJSON(mcd, { renderer: outlineRenderer, pane: "outlines", style: { color: "#222", weight: 1.8, fill: false }, interactive: false });
+  L_.straight = L.geoJSON(bs, { style: () => ({ ...STRAIGHT }), onEachFeature: (f, l) => {
+    bufStraight[f.properties.station] = l; l.on("click", () => selectStation(f.properties.station));
+    l.bindTooltip(f.properties.station + " – straight-line", { sticky: true }); l.bindPopup(() => stationPopup(f.properties.station)); } });
+  L_.network = L.geoJSON(bn, { style: () => ({ ...NETWORK }), onEachFeature: (f, l) => {
+    bufNetwork[f.properties.station] = l; l.on("click", () => selectStation(f.properties.station));
+    l.on("mouseover", () => l.setStyle({ weight: 3.5 })); l.on("mouseout", () => l.setStyle({ weight: selected === f.properties.station ? 3.5 : 2 }));
+    l.bindTooltip(f.properties.station + " – road network", { sticky: true }); } });
+  L_.straightOutline = L.geoJSON(bs, { renderer: outlineRenderer, pane: "outlines", style: { color: "#1f4e9c", weight: 2.2, dashArray: "7 5", fill: false }, interactive: false });
+  L_.networkOutline = L.geoJSON(bn, { renderer: outlineRenderer, pane: "outlines", style: { color: "#e2620f", weight: 3, fillColor: "#f47230", fillOpacity: 0.07 },
+    onEachFeature: (f, l) => { l.bindTooltip(f.properties.station + " – road-network buffer", { sticky: true }); l.on("click", () => selectStation(f.properties.station)); } });
+  L_.stations = L.geoJSON(st, { pointToLayer: (f, ll) => L.circleMarker(ll, { pane: "top", renderer: topRenderer, radius: 7, color: "#fff", weight: 2, fillColor: "#d62728", fillOpacity: 1 }),
+    onEachFeature: (f, l) => { stationMarkers[f.properties.name] = l;
+      l.bindTooltip(f.properties.name, { permanent: true, direction: "right", offset: [9, 0], className: "stn-label" });
+      l.on("click", () => selectStation(f.properties.name)); } });
+  loading();
+}
+
+let bldLoaded = false, ldLoaded = false;
+const bldPopup = (f, kind) => `<div class="pt">Building footprint</div>` + table([["Station", f.properties.s], ["Buffer", kind], ["Detection confidence", f.properties.c]]);
+const BLD_STYLE = { color: "#2f3a46", weight: 0.3, fillColor: "#4a5563", fillOpacity: 0.85 };
+const bldRenderer = L.canvas({ padding: 0.3 });
+async function loadBuildings(which) {
+  const key = which === "network" ? "bfn" : "bfs";
+  if (L_[key]) return;
+  loading(which === "network" ? "Loading buildings in the road-network buffers…" : "Loading buildings in the straight-line buffers…");
+  const data = await getJSON(which === "network" ? "data/bf_network.json" : "data/bf_straight.json");
+  const kind = which === "network" ? "Road network (800 m)" : "Straight-line (800 m)";
+  L_[key] = L.geoJSON(data, { renderer: bldRenderer, style: { ...BLD_STYLE, fillOpacity: bldOpacity, opacity: bldOpacity }, onEachFeature: (f, l) => l.bindPopup(() => bldPopup(f, kind)) });
+  loading();
+}
+let viewMode = "both", bldOpacity = 0.85;
+async function setView(v) {
+  viewMode = v;
+  document.querySelectorAll("#view button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  document.getElementById("l-net4").parentElement.style.display = v === "straight" ? "none" : "";
+  document.getElementById("l-straight4").parentElement.style.display = v === "network" ? "none" : "";
+  await loadBuildings(v === "network" ? "network" : "straight");
+  if (currentTab === "q4") applyTab("q4");
+}
+document.querySelectorAll("#view button").forEach(b => b.onclick = () => setView(b.dataset.v));
+
+async function loadLowDensity() {
+  if (ldLoaded) return; ldLoaded = true;
+  loading("Loading Low Density Area and roads…");
+  const [ld, roads] = await Promise.all([getJSON("data/low_density_area.json"), getJSON("data/roads_lowdensity.json")]);
+  const zones = [];
+  L_.ld = L.geoJSON(ld, { style: { color: "#1b6e1b", weight: 1.5, fillColor: "#2ca02c", fillOpacity: 0.3 }, onEachFeature: (f, l) => {
+    zones.push({ id: f.properties.zone, a: f.properties.area_km2, l });
+    l.bindPopup(`<div class="pt">Low Density Area</div>` + table([["Road density", "9,328 m/km²"], ["Building density", "73,615 m²/km²"]]));
+    l.on("mouseover", () => l.setStyle({ weight: 3, color: "#0f4d0f" })); l.on("mouseout", () => l.setStyle({ weight: 1.5, color: "#1b6e1b" })); } });
+  L_.roads = L.geoJSON(roads, { style: { color: "#555", weight: 1, opacity: 0.9 },
+    onEachFeature: (f, l) => l.bindPopup(`<div class="pt">${f.properties.n || "Unnamed road"}</div>` + table([["Type", f.properties.t], ["Length inside area", f2(f.properties.km) + " km"]])) });
+  L_.ldBounds = L_.ld.getBounds();
+  const idx = await getJSON("data/ld_bld_index.json");
+  ldbIndex = idx;
+  L_.ldbImg = L.imageOverlay("data/ld_bld_overview.png", [[28.4427, 76.8412], [28.8832, 77.3293]], { opacity: ldbOpacity, interactive: false, pane: "bld" });
+  L_.ldbTiles = L.layerGroup();
+  loading();
+  if (currentTab === "q5") applyTab("q5");
+}
+
+// ---------------- Low-density buildings (image when zoomed out, footprints when zoomed in) ----------------
+let ldbIndex = null, ldbOpacity = 0.9;
+const ldbLoaded = {}, ldbRenderer = L.canvas({ padding: 0.3, pane: "bld" });
+const LDB_ZOOM = 14;
+async function updateLdb() {
+  if (currentTab !== "q5" || !ldbIndex || !document.getElementById("l-ldb").checked) { L_.ldbTiles && map.removeLayer(L_.ldbTiles); return; }
+  const zoomedIn = map.getZoom() >= LDB_ZOOM;
+  L_.ldbImg.setOpacity(zoomedIn ? 0 : ldbOpacity);
+  if (!zoomedIn) { map.removeLayer(L_.ldbTiles); return; }
+  L_.ldbTiles.addTo(map);
+  const S = ldbIndex.size, b = map.getBounds().pad(0.2), have = new Set(ldbIndex.tiles.map(t => t.join("_")));
+  const need = [];
+  for (let i = Math.floor(b.getWest() / S); i <= Math.floor(b.getEast() / S); i++)
+    for (let j = Math.floor(b.getSouth() / S); j <= Math.floor(b.getNorth() / S); j++)
+      if (have.has(i + "_" + j) && !ldbLoaded[i + "_" + j]) need.push(i + "_" + j);
+  if (need.length) loading("Loading building footprints…");
+  for (const k of need) {
+    ldbLoaded[k] = true;
+    const data = await getJSON("data/ld_bld/t_" + k + ".json");
+    L.geoJSON(data, { renderer: ldbRenderer, style: { color: "#c2399f", weight: 0.3, fillColor: "#e754c0", fillOpacity: ldbOpacity },
+      onEachFeature: (f, l) => l.bindPopup(() => `<div class="pt">Building footprint</div>` + table([["Zone", "Low Density Area"], ["Detection confidence", f.properties.c]])) }).addTo(L_.ldbTiles);
+  }
+  if (need.length) loading();
+}
+map.on("moveend", updateLdb);
+
+// ---------------- Tabs & layer toggles ----------------
+const TAB_LAYERS = {
+  q2: { "l-straight": "straight", "l-network": "network", "l-mcd": "mcd", _always: ["stations"] },
+  q4: { "l-bfs": "bfs", "l-net4": "networkOutline", "l-straight4": "straightOutline", _always: ["stations"] },
+  q5: { "l-ld": "ld", "l-ldb": "ldbImg", "l-roads": "roads", "l-mcd5": "mcd", _always: [] }
+};
+function applyTab(q) {
+  Object.values(L_).forEach(l => l instanceof L.Layer && map.hasLayer(l) && map.removeLayer(l));
+  let cfg = TAB_LAYERS[q];
+  if (q === "q4") cfg = viewMode === "straight" ? { "l-bfs": "bfs", "l-straight4": "straightOutline", _always: ["stations"] }
+                     : viewMode === "network" ? { "l-bfs": "bfn", "l-net4": "networkOutline", _always: ["stations"] } : cfg;
+  Object.entries(cfg).forEach(([id, key]) => {
+    if (id === "_always") return key.forEach(k => L_[k] && L_[k].addTo(map));
+    if (document.getElementById(id).checked && L_[key]) L_[key].addTo(map);
+  });
+  if (q === "q5") updateLdb();
+  if (L_.stations && map.hasLayer(L_.stations)) L_.stations.bringToFront();
+  if (L_.network && map.hasLayer(L_.network)) L_.network.bringToFront(), L_.stations.bringToFront();
+}
+document.querySelectorAll("#panel input[type=checkbox]").forEach(cb => cb.onchange = () => applyTab(currentTab));
+document.querySelectorAll("input[data-op]").forEach(r => r.oninput = () => {
+  const v = r.value / 100, k = r.dataset.op;
+  if (k === "straight") L_.straight.setStyle({ opacity: v, fillOpacity: 0.03 * v });
+  if (k === "network") L_.network.setStyle({ fillOpacity: v, opacity: Math.max(v, 0.3) });
+  if (k === "ld" && L_.ld) L_.ld.setStyle({ fillOpacity: v });
+  if (k === "roads" && L_.roads) L_.roads.setStyle({ opacity: v });
+  if (k === "ldb") { ldbOpacity = v; L_.ldbImg && map.getZoom() < LDB_ZOOM && L_.ldbImg.setOpacity(v); L_.ldbTiles && L_.ldbTiles.eachLayer(g => g.setStyle({ fillOpacity: v, opacity: v })); }
+  if (k === "bld") { bldOpacity = v; ["bfs", "bfn"].forEach(x => L_[x] && L_[x].setStyle({ fillOpacity: v, opacity: v })); }
+});
+
+async function show(q) {
+  currentTab = q;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.q === q));
+  document.querySelectorAll("#content section").forEach(s => s.hidden = s.id !== q);
+  applyTab(q);
+  if (q === "q4") { if (!selected) map.flyToBounds(L_.straight.getBounds(), { padding: [30, 30] }); await setView(viewMode); }
+  if (q === "q5") { await loadLowDensity(); map.flyToBounds(L_.ldBounds, { padding: [20, 20] }); }
+  if (q === "q2" && !selected) map.flyToBounds(L_.straight.getBounds(), { padding: [30, 30] });
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => show(b.dataset.q));
+document.getElementById("b-home").onclick = () => {
+  selectStation(null);
+  map.flyToBounds(currentTab === "q5" && L_.ldBounds ? L_.ldBounds : L_.straight.getBounds(), { padding: [30, 30] });
+};
+
+// ---------------- Station selection ----------------
+function bar(label, v, max, color, txt) {
+  return `<div class="bar-row"><span class="lbl">${label}</span><div class="bar-track"><div class="bar-fill" style="width:${v / max * 100}%;background:${color}"></div></div><span class="val">${txt}</span></div>`;
+}
+function selectStation(n) {
+  selected = n;
+  document.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.dataset.s === n));
+  L_.networkOutline && L_.networkOutline.eachLayer(l => l.setStyle({ weight: l.feature.properties.station === n ? 4.5 : 3 }));
+  NAMES.forEach(k => { bufNetwork[k] && bufNetwork[k].setStyle({ weight: k === n ? 3.5 : 2 }); bufStraight[k] && bufStraight[k].setStyle({ weight: k === n ? 3.5 : 2.5 }); });
+  document.querySelectorAll("[data-card]").forEach(card => {
+    if (!n) { card.hidden = true; return; }
+    const s = STATS[n]; card.hidden = false;
+    card.innerHTML = `<h4>${n}</h4><div class="bars">
+      ${bar("Straight-line", s.bf_s, 2, "var(--blue)", f2(s.bf_s) + " km²")}
+      ${bar("Road network", s.bf_n, 2, "var(--orange)", f2(s.bf_n) + " km²")}
+      ${bar("Difference", s.diff, 2, "#9aa5b1", f2(s.diff) + " km²")}</div>`;
+  });
+  if (n && bufStraight[n]) map.flyToBounds(bufStraight[n].getBounds(), { padding: [40, 40], duration: 0.8 });
+}
+document.querySelectorAll("[data-chips]").forEach(box => box.innerHTML = NAMES.map(n => `<button class="chip" data-s="${n}">${n}</button>`).join(""));
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => selectStation(selected === c.dataset.s ? null : c.dataset.s));
+
+// ---------------- Chart ----------------
+let chart;
+function drawChart() {
+  chart = new Chart(document.getElementById("chart"), { type: "bar",
+    data: { labels: NAMES, datasets: [
+      { label: "Straight-line", data: NAMES.map(n => STATS[n].bf_s), backgroundColor: "#257de0", borderRadius: 4 },
+      { label: "Road network", data: NAMES.map(n => STATS[n].bf_n), backgroundColor: "#f47230", borderRadius: 4 } ] },
+    options: { indexAxis: "y", maintainAspectRatio: false,
+      plugins: { legend: { position: "top", labels: { boxWidth: 12, font: { size: 11 } } },
+        tooltip: { callbacks: { label: c => `${c.dataset.label}: ${f2(c.parsed.x)} km²` } } },
+      scales: { x: { grid: { color: "#eee" }, max: 2 }, y: { grid: { display: false } } },
+      onClick: (e, els) => els.length && selectStation(NAMES[els[0].index]) } });
+}
+
+// ---------------- Start ----------------
+loadCore().then(() => { show("q2"); if (window.Chart) drawChart(); }).catch(e => { loading("Could not load " + e.message + " – keep index.html next to the data folder"); });
+</script>
+</body>
+</html>
